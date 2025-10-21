@@ -1,0 +1,52 @@
+version: '3.8'
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+  docker-proxy:
+    build: ./docker-proxy
+    image: mcp-docker-proxy:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      - PROXY_API_KEY=supersecretproxykey
+    ports:
+      - "23750:23750"
+  server:
+    build: ./server
+    image: mcp-server:latest
+    depends_on:
+      - redis
+      - docker-proxy
+    environment:
+      - PORT=3000
+      - REDIS_URL=redis://redis:6379
+      - DOCKER_PROXY_URL=http://docker-proxy:23750
+      - DOCKER_PROXY_KEY=supersecretproxykey
+      - VNC_IMAGE=mcp-vnc-playwright:latest
+    ports:
+      - "3000:3000"
+  client:
+    build: ./client
+    image: mcp-client:latest
+    environment:
+      - REACT_APP_API_URL=http://server:3000
+    ports:
+      - "3001:3000"
+    depends_on:
+      - server
+  vnc-playwright-base:
+    build: ./vnc-playwright
+    image: mcp-vnc-playwright:latest
+     # 🆕 ADD this service
+  novnc:
+    image: theasp/novnc:latest
+    container_name: novnc
+    environment:
+      - DISPLAY=:0
+      - VNC_SERVER=host.docker.internal:5900
+      - VNC_PASSWORD=
+    ports:
+      - "6080:8080"
+    restart: unless-stopped
